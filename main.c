@@ -13,7 +13,12 @@
 #define MAX_LINE_SIZE 8192
 // how many predictions/labels to show on each epoch line
 #define MAX_PRINTED 10
+#define NUM_PIXELS 784
 
+typedef struct {
+    Matrix X;
+    Matrix Y;
+} Dataset;
 
 int read_mnist();
 void read_file(FILE* filename);
@@ -21,6 +26,10 @@ Matrix data_matrix();
 Matrix matrix_test();
 ForwardProp* gradient_descent(Matrix X, Matrix Y, int iterations, double alpha);
 void print_values(const char* label, const Matrix* values);
+Dataset load_mnist_csv(const char* path, int offset, int count);
+
+
+
 
 int main(void) {
     // int read = read_mnist();
@@ -38,18 +47,27 @@ int main(void) {
     // free(m1.data);
     // free(m1_t.data);
 
-    Matrix X = data_matrix();
-    Matrix y = create_matrix(1, 10);
-    for (int i = 0; i < 10; i++) {
-        y.data[i] = i;
-    }
+    //Test with 10 digits to predict 10  digits - 100% accuracy
+    // Matrix X = data_matrix();
+    // Matrix y = create_matrix(1, 10);
+    // for (int i = 0; i < 10; i++) {
+    //     y.data[i] = i;
+    // }
 
-    ForwardProp *prop = gradient_descent(X, y, 5000, 0.5);
+    // ForwardProp *prop = gradient_descent(X, y, 5000, 0.5);
 
-    free_forward_prop(prop);
-    free(prop);
-    free(X.data);
-    free(y.data);
+    // free_forward_prop(prop);
+    // free(prop);
+    // free(X.data);
+    // free(y.data);
+
+    //get Mnist data - training and validation - test aside for final 
+
+    //dataset have both X and Y
+    Dataset train = load_mnist_csv("./archive/mnist_train.csv", 0, 50000);
+    Dataset val = load_mnist_csv("./archive/mnist_train.csv", 50000, 100000);
+
+
     return 0;
 }
 
@@ -186,5 +204,41 @@ int row = 0;
         printf("\n");
 
     } 
+}
+
+
+Dataset load_mnist_csv(const char* path, int offset, int count) {
+    FILE* fp = fopen(path, "r");
+    if (!fp) { perror(path); exit(EXIT_FAILURE);}
+
+    char buffer[MAX_LINE_SIZE];
+    fgets(buffer, sizeof buffer, fp);
+    for (int i = 0; i < offset; i++) {
+        fgets(buffer, sizeof buffer, fp);
+    }
+
+    Dataset ds = { create_matrix(NUM_PIXELS, count), create_matrix(1, count)};
+
+    for (int s = 0; s < count; s++) {
+        if (!fgets(buffer, sizeof buffer, fp)) {
+            fprintf(stderr, "%s: only %d of %d rows\n", path, s, count);
+            exit(EXIT_FAILURE);
+        }
+
+        char* delimiter = strtok(buffer, ",");
+        ds.Y.data[s] = atoi(delimiter);
+        for (int p = 0; p < NUM_PIXELS; p++) {
+            delimiter = strtok(NULL, delimiter);
+            if (!delimiter) {
+                fprintf(stderr, "row %d is short\n", s);
+                exit(EXIT_FAILURE);
+            }
+            //normalise value
+            ds.X.data[p * count + s] = atof(delimiter) / 255.0;
+        }
+    }
+
+    fclose(fp);
+    return ds;
 }
 
