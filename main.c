@@ -24,7 +24,7 @@ int read_mnist();
 void read_file(FILE* filename);
 Matrix data_matrix();
 Matrix matrix_test();
-ForwardProp* gradient_descent(Matrix X, Matrix Y, int iterations, double alpha);
+ForwardProp* gradient_descent(Dataset* train, Dataset* val, int iterations, double alpha);
 void print_values(const char* label, const Matrix* values);
 Dataset load_mnist_csv(const char* path, int offset, int count);
 
@@ -65,39 +65,59 @@ int main(void) {
 
     //dataset have both X and Y
     Dataset train = load_mnist_csv("./archive/mnist_train.csv", 0, 50000);
-    Dataset val = load_mnist_csv("./archive/mnist_train.csv", 50000, 100000);
+    Dataset val = load_mnist_csv("./archive/mnist_train.csv", 50000, 10000);
 
+    ForwardProp *prop = gradient_descent(&train, &val, 100, 0.01);
 
+    free_forward_prop(prop);
+    free(train.X.data);
+    free(train.Y.data);
+    free(val.X.data);
+    free(val.Y.data);
     return 0;
 }
 
-ForwardProp* gradient_descent(Matrix X, Matrix Y, int iterations, double alpha) {
+ForwardProp* gradient_descent(Dataset* train, Dataset* val, int iterations, double alpha) {
     // the struct needs real memory before init_parameters writes into it
     ForwardProp *forward_prop = malloc(sizeof(ForwardProp));
     if (forward_prop == NULL) {
         fprintf(stderr, "gradient_descent: allocation failed\n");
         exit(EXIT_FAILURE);
     }
-    init_parameters(forward_prop, X.rows, 10);
+    init_parameters(forward_prop, train->X.rows, 10);
 
     for (int i = 0; i < iterations; i++) {
-        forward_prop = forward_propagation(forward_prop, X, X.rows, Y.rows);
-        BackwardProp backprop = backward_propagation(forward_prop, X, Y);
+        forward_prop = forward_propagation(forward_prop, train->X, 0, 0);
+        BackwardProp backprop = backward_propagation(forward_prop, train->X, train->Y);
 
         forward_prop = update_params(forward_prop, &backprop, alpha);
         free_backward_prop(&backprop);
 
-        // a2 holds this epoch's softmax output from the forward pass
-        double loss = cross_entropy_loss(&forward_prop->a2, &Y);
-        double accuracy = get_accuracy(&forward_prop->a2, &Y);
-        Matrix preds = get_predictions(&forward_prop->a2);
+        // // a2 holds this epoch's softmax output from the forward pass
+        // double loss = cross_entropy_loss(&forward_prop->a2, &Y);
+        // double accuracy = get_accuracy(&forward_prop->a2, &Y);
+        // Matrix preds = get_predictions(&forward_prop->a2);
 
-        printf("epoch %4d | loss: %.4f | accuracy: %.2f%%", i + 1, loss, accuracy * 100.0);
-        print_values(" | pred: ", &preds);
-        print_values(" | actual: ", &Y);
-        printf("\n");
+        // printf("epoch %4d | loss: %.4f | accuracy: %.2f%%", i + 1, loss, accuracy * 100.0);
+        // print_values(" | pred: ", &preds);
+        // print_values(" | actual: ", &Y);
+        // printf("\n");
 
-        free(preds.data);
+        // free(preds.data);
+        double tr_acc;
+        double val_loss;
+        double val_acc;
+        if (i % 10 == 0) {
+            tr_acc = get_accuracy(&forward_prop->a2, &train->Y);
+
+            //forward-only pass on val (no bacprop, so no learning on it)
+            forward_prop = forward_propagation(forward_prop, val->X, 0, 0);
+            val_loss = cross_entropy_loss(&forward_prop->a2, &val->Y);
+            val_acc  = get_accuracy(&forward_prop->a2, &val->Y);
+
+        printf("epoch %4d | train acc %.2f%% | val loss %.4f | val acc %.2f%%\n",
+                   i, tr_acc * 100, val_loss, val_acc * 100);}
+        
     }
 
     return forward_prop;
@@ -225,16 +245,16 @@ Dataset load_mnist_csv(const char* path, int offset, int count) {
             exit(EXIT_FAILURE);
         }
 
-        char* delimiter = strtok(buffer, ",");
-        ds.Y.data[s] = atoi(delimiter);
+        char* token = strtok(buffer, ",");
+        ds.Y.data[s] = atoi(token);
         for (int p = 0; p < NUM_PIXELS; p++) {
-            delimiter = strtok(NULL, delimiter);
-            if (!delimiter) {
+            token = strtok(NULL, ",");
+            if (!token) {
                 fprintf(stderr, "row %d is short\n", s);
                 exit(EXIT_FAILURE);
             }
             //normalise value
-            ds.X.data[p * count + s] = atof(delimiter) / 255.0;
+            ds.X.data[p * count + s] = atof(token) / 255.0;
         }
     }
 
