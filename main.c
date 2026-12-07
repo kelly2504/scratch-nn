@@ -15,6 +15,8 @@
 #define MAX_PRINTED 10
 #define NUM_PIXELS 784
 
+#define BATCH_SIZE = 32
+
 typedef struct {
     Matrix X;
     Matrix Y;
@@ -27,6 +29,7 @@ Matrix matrix_test();
 ForwardProp* gradient_descent(Dataset* train, Dataset* val, int iterations, double alpha);
 void print_values(const char* label, const Matrix* values);
 Dataset load_mnist_csv(const char* path, int offset, int count);
+void test_prediction(ForwardProp* prop, Dataset* ds, int idx);
 
 
 
@@ -67,9 +70,20 @@ int main(void) {
     Dataset train = load_mnist_csv("./archive/mnist_train.csv", 0, 50000);
     Dataset val = load_mnist_csv("./archive/mnist_train.csv", 50000, 10000);
 
-    ForwardProp *prop = gradient_descent(&train, &val, 100, 0.01);
+    //MARK: MAIN GRADIENT DESCENT CALL
+    ForwardProp *prop = gradient_descent(&train, &val, 100, 0.1);
 
+    Dataset test = load_mnist_csv("./archive/mnist_test.csv", 0, 10000);
+    // srand was already seeded in init_parameters
+    do {
+        test_prediction(prop, &test, rand() % test.X.cols);
+        printf("Enter for another, q + Enter to quit: ");
+    } while (getchar() != 'q');
+
+    free(test.X.data);
+    free(test.Y.data);
     free_forward_prop(prop);
+    free(prop);
     free(train.X.data);
     free(train.Y.data);
     free(val.X.data);
@@ -121,6 +135,34 @@ ForwardProp* gradient_descent(Dataset* train, Dataset* val, int iterations, doub
     }
 
     return forward_prop;
+}
+
+// Runs one sample through the network, prints it as ASCII art with the guess and the real label
+void test_prediction(ForwardProp* prop, Dataset* ds, int idx) {
+    // pull column idx out as a 784 x 1 matrix
+    Matrix x = create_matrix(NUM_PIXELS, 1);
+    for (int p = 0; p < NUM_PIXELS; p++) {
+        x.data[p] = ds->X.data[p * ds->X.cols + idx];
+    }
+
+    prop = forward_propagation(prop, x, 0, 0);
+    Matrix pred = get_predictions(&prop->a2);
+    int guess = (int)pred.data[0];
+
+    const char* shades = " .:-=+*#%@";
+    for (int r = 0; r < 28; r++) {
+        for (int c = 0; c < 28; c++) {
+            char ch = shades[(int)(x.data[r * 28 + c] * 9)];
+            putchar(ch); putchar(ch);  // doubled so the digit isn't squashed sideways
+        }
+        putchar('\n');
+    }
+    printf("sample %d | guess: %d (%.1f%%) | actual: %d %s\n",
+           idx, guess, prop->a2.data[guess] * 100, (int)ds->Y.data[idx],
+           guess == (int)ds->Y.data[idx] ? "✓" : "✗");
+
+    free(pred.data);
+    free(x.data);
 }
 
 // Prints up to the first MAX_PRINTED values of a 1 x m (or m x 1) matrix as [a b c ...]
